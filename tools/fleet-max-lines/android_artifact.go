@@ -10,9 +10,7 @@ import (
 	"strings"
 )
 
-// estimatorMetaVersion returns the estimator version from the generator's
-// paired metadata when the metadata's source hash matches the canonical LF
-// bytes of the artifact. Handwritten or edited JS fails the hash.
+// estimatorMetaVersion returns the paired metadata version when its source hash matches the LF bytes.
 func estimatorMetaVersion(root, metaRel, text string) (string, bool) {
 	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(metaRel)))
 	if err != nil {
@@ -51,8 +49,7 @@ func isAndroidEstimatorArtifact(root, rel string, content []byte) bool {
 		strings.HasSuffix(strings.TrimSpace(text), "return __toCommonJS(row_estimator_bundle_entry_exports);\n})();")
 }
 
-// Row's own copy of the same estimator bundle (estimator-bundle/row-estimator.js)
-// is the generator output the Android asset is built from. Same hash rule.
+// Row's own estimator bundle (the Android asset's source); same hash rule.
 func isRowEstimatorArtifact(root, rel string, content []byte) bool {
 	if rel != "estimator-bundle/row-estimator.js" {
 		return false
