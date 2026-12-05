@@ -107,7 +107,7 @@ func scan(root string) ([]violation, error) {
 		}
 		rel = filepath.ToSlash(rel)
 		lines := countLines(b)
-		if limit == 0 && (skipForbiddenJS(rel, b) || isAndroidEstimatorArtifact(root, rel, b)) {
+		if limit == 0 && (skipForbiddenJS(rel, b) || isAndroidEstimatorArtifact(root, rel, b) || isRowEstimatorArtifact(root, rel, b)) {
 			return nil
 		}
 		if lines > limit {
