@@ -1,0 +1,141 @@
+name: Manual watch assets (Go)
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full reviewed balcony-log main SHA
+        required: true
+        type: string
+      base:
+        description: Full pre-fix balcony-log SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: balcony-zero-trust-delivery
+  cancel-in-progress: false
+jobs:
+  ship:
+    if: github.repository == 'dalexsy/balcony-deploy-control' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, staging, pi4, control]
+    timeout-minutes: 70
+    env:
+      SHA: ${{ inputs.sha }}
+      BASE: ${{ inputs.base }}
+      BALCONY_PUBLIC_URL: https://balcony.dryl.io
+      WATCH_PROBE_BUNDLES: ""
+    steps:
+      - name: Require staging and full Git identities
+        id: scratch
+        run: |
+          set -euo pipefail
+          test "$(hostname)" = dryl-staging
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ && "$BASE" =~ ^[0-9a-f]{40}$ ]]
+          d=$(mktemp -d "$GITHUB_WORKSPACE/watch.XXXXXXXX")
+          echo "area=${d##*/}" >> "$GITHUB_OUTPUT"
+          echo "D=$d" >> "$GITHUB_ENV"
+          echo "REPOS_ROOT=$d/repos" >> "$GITHUB_ENV"
+          echo "PLAYWRIGHT_BROWSERS_PATH=$d/browsers" >> "$GITHUB_ENV"
+          echo "npm_config_cache=$d/npm-cache" >> "$GITHUB_ENV"
+          echo "$d/node_modules/.bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          path: ${{ steps.scratch.outputs.area }}/repos/control
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/watch-*.sh
+            /scripts/post-activate-ship-verify.sh
+            /tools/watch-assets/
+            !**/*.mjs
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: dalexsy/balcony-log
+          ref: main
+          fetch-depth: 0
+          # Include historical watch blobs before checkout removes its SSH key.
+          filter: blob:limit=16m
+          path: ${{ steps.scratch.outputs.area }}/repos/balcony-log
+          ssh-key: ${{ secrets.BALCONY_LOG_READ_KEY }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package*.json
+            /tsconfig.json
+            /.gitignore
+            /.gitattributes
+            /src/server/
+            /scripts/
+            /server-go/
+            !**/*.mjs
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: dalexsy/dryl
+          ref: 0a4e66f9261ee1fe28736f8de82d10658811366d
+          path: ${{ steps.scratch.outputs.area }}/repos/dryl
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /ui/projects/dryl/ui/src/lib/utils/scroll-friendly-range.ts
+          ssh-key: ${{ secrets.DRYL_READ_KEY }}
+          persist-credentials: false
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: dalexsy/directory
+          ref: main
+          path: ${{ steps.scratch.outputs.area }}/repos/directory
+          sparse-checkout: |
+            /scripts/dryl-static-sites.json
+            /tools/fleetctl/
+            !**/*.mjs
+          sparse-checkout-cone-mode: false
+          ssh-key: ${{ secrets.DIRECTORY_READ_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: ${{ steps.scratch.outputs.area }}/repos/control/tools/watch-assets/go.mod
+          cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+      - name: Test pinned source and build delivery tools
+        run: |
+          set -euo pipefail
+          cd "$REPOS_ROOT"
+          test "$(git -C balcony-log rev-parse HEAD)" = "$SHA"
+          go test -C control/tools/watch-assets ./...
+          go build -C control/tools/watch-assets -o "$D/deliver" .
+          go build -C control/tools/watch-assets -o "$D/fixture" ./cmd/stage-fixture
+          cd balcony-log
+          bash ../control/scripts/watch-source.sh
+          playwright-core install chromium
+          playwright-core screenshot --browser chromium about:blank "$D/chromium-smoke.png"
+      - name: Stage same artifact against real Go with isolated moving H.264
+        env:
+          AGENT_DRYL_USER: ${{ secrets.AGENT_DRYL_USER }}
+          AGENT_DRYL_PASS: ${{ secrets.AGENT_DRYL_PASS }}
+        run: cd "$REPOS_ROOT" && bash control/scripts/watch-stage.sh
+      - name: Reconfirm pushed main before promotion
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: dalexsy/balcony-log
+          ref: main
+          path: ${{ steps.scratch.outputs.area }}/repos/main-tip
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+          ssh-key: ${{ secrets.BALCONY_LOG_READ_KEY }}
+          persist-credentials: false
+      - name: Promote staged digest with rollback on failed public proof
+        env:
+          AGENT_DRYL_USER: ${{ secrets.AGENT_DRYL_USER }}
+          AGENT_DRYL_PASS: ${{ secrets.AGENT_DRYL_PASS }}
+        run: |
+          cd "$REPOS_ROOT"
+          test "$(git -C main-tip rev-parse HEAD)" = "$SHA"
+          bash control/scripts/watch-promote.sh
+      - name: Remove this run's private checkouts, dependencies and fixture data
+        if: ${{ always() && steps.scratch.outputs.area != '' }}
+        env:
+          AREA: ${{ steps.scratch.outputs.area }}
+        run: |
+          [[ "$AREA" =~ ^watch\.[[:alnum:]]{8}$ ]]
+          rm -rf -- "$GITHUB_WORKSPACE/$AREA"

@@ -34,6 +34,8 @@ jobs:
           set -euo pipefail
           go test -C tools/activation ./... -count=1
           bash -n scripts/activate-production.sh scripts/activate-staging.sh
+          go test -C tools/watch-assets ./... -count=1
+          for script in scripts/watch-*.sh; do bash -n "$script"; done
 
   fleet-gate:
     needs: [activate-shipverify-structure]
