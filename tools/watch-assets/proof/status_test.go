@@ -41,7 +41,8 @@ func TestStagingRequiresSSOAndAdvancingAuthenticatedStatus(t *testing.T) {
 			headers.Set("X-Dryl-Env", "staging")
 			code := 200
 			c, e := req.Cookie("dryl_session")
-			if e == nil && (req.URL.Host != "balcony.staging.dryl.io" || req.URL.Path != "/api/live/status") {
+			viewer := req.URL.Path == "/watch" || req.URL.Path == "/watch/popout"
+			if e == nil && (req.URL.Host != "balcony.staging.dryl.io" || (req.URL.Path != "/api/live/status" && !viewer)) {
 				t.Fatal("session sent to another route")
 			}
 			switch req.URL.Path {
@@ -51,6 +52,11 @@ func TestStagingRequiresSSOAndAdvancingAuthenticatedStatus(t *testing.T) {
 					t.Fatal("wrong SSO exchange")
 				}
 				headers.Add("Set-Cookie", "dryl_session=private-session; Path=/; Secure; HttpOnly")
+			case "/watch", "/watch/popout":
+				if e != nil || c.Value != "private-session" {
+					t.Fatal("viewer page not authenticated")
+				}
+				body = testPage("stamp", req.URL.Path == "/watch/popout")
 			case "/api/health":
 				health++
 				body = healthy("stamp", health)

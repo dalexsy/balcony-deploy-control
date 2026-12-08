@@ -58,7 +58,7 @@ func production(ctx context.Context, b *bundle.Bundle, args []string) error {
 			return fmt.Errorf("staged binary no longer matches %s", binary)
 		}
 	}
-	return transaction(ctx, root, b, args[2], os.Stdin, os.Stdout, restart, verifyRestored)
+	return transaction(ctx, root, b, args[2], os.Stdin, os.Stdout, restart, func() error { return proof.Activated(b, version) }, verifyRestored)
 }
 
 func restoreAndRestart(root string, b *bundle.Bundle, restart, verifyRestored func() error) error {
@@ -74,12 +74,15 @@ func restoreAndRestart(root string, b *bundle.Bundle, restart, verifyRestored fu
 	return nil
 }
 
-func transaction(ctx context.Context, root string, b *bundle.Bundle, digest string, in io.Reader, out io.Writer, restart, verifyRestored func() error) error {
+func transaction(ctx context.Context, root string, b *bundle.Bundle, digest string, in io.Reader, out io.Writer, restart, verifyActive, verifyRestored func() error) error {
 	if err := install.Apply(root, b.Files); err != nil {
 		return err
 	}
 	verify := func() error {
 		if err := restart(); err != nil {
+			return err
+		}
+		if err := verifyActive(); err != nil {
 			return err
 		}
 		if _, err := fmt.Fprintln(out, "READY", digest); err != nil {

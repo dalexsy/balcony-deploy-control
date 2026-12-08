@@ -56,6 +56,10 @@ func stageSession() (*http.Cookie, error) {
 	default:
 		return nil, fmt.Errorf("anonymous staging live/status: expected auth challenge, got HTTP %d", resp.StatusCode)
 	}
+	return viewerSession()
+}
+
+func viewerSession() (*http.Cookie, error) {
 	return login("https://admin.dryl.io/api/auth/login-json", os.Getenv("AGENT_DRYL_USER"), os.Getenv("AGENT_DRYL_PASS"))
 }
 

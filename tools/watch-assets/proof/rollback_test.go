@@ -36,8 +36,8 @@ func TestRollbackRequiresRestoredStampServedBytesAndFreshFragments(t *testing.T)
 						v = b.Version
 					}
 					fmt.Fprint(w, healthy(v, n))
-				case "/watch-assets/viewer.js":
-					if r.URL.Query().Get("v") != before {
+				case "/watch-assets/viewer.js", "/watch-assets/releases/" + before + "/viewer.js":
+					if r.URL.Path == "/watch-assets/viewer.js" && r.URL.Query().Get("v") != before {
 						t.Error("wrong restore asset URL")
 					}
 					assets.Add(1)
@@ -55,7 +55,7 @@ func TestRollbackRequiresRestoredStampServedBytesAndFreshFragments(t *testing.T)
 			if (err == nil) != (mode == "good") {
 				t.Errorf("rollback result: %v", err)
 			}
-			if mode == "good" && assets.Load() != 1 {
+			if mode == "good" && assets.Load() != 2 {
 				t.Error("restored bytes not verified")
 			}
 		})

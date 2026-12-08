@@ -26,7 +26,7 @@ pending() {
   if ! wait "$pid"; then echo "Promotion did not commit; recovery: $dir" >&2; fi
 }
 trap pending EXIT
-read -r -t 90 ready <&"$reply_fd"
+read -r -t 200 ready <&"$reply_fd"
 test "$ready" = "READY $DIGEST"
 bash control/scripts/watch-proof.sh
 bash control/scripts/post-activate-ship-verify.sh

@@ -1,9 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +22,7 @@ func TestTransactionRequiresPositivePublicProof(t *testing.T) {
 		{"lost connection", "", "old", false, 2},
 		{"different artifact", "ACCEPT other\n", "old", false, 2},
 		{"failed restart", "ACCEPT sha\n", "old", true, 2},
+		{"wrong origin bytes", "ACCEPT sha\n", "old", false, 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			root, e := filepath.EvalSymlinks(t.TempDir())
@@ -34,10 +35,16 @@ func TestTransactionRequiresPositivePublicProof(t *testing.T) {
 			}
 			b := bundle.Bundle{Files: []bundle.File{{Path: "asset", Old: []byte("old"), New: []byte("new")}}}
 			n, verifiedOld := 0, false
-			e = transaction(context.Background(), root, &b, "sha", strings.NewReader(tt.reply), io.Discard, func() error {
+			var ready bytes.Buffer
+			e = transaction(context.Background(), root, &b, "sha", strings.NewReader(tt.reply), &ready, func() error {
 				n++
 				if n == 1 && tt.restartFails {
 					return errors.New("restart failed")
+				}
+				return nil
+			}, func() error {
+				if tt.name == "wrong origin bytes" {
+					return errors.New("origin candidate hash mismatch")
 				}
 				return nil
 			}, func() error {
@@ -50,6 +57,9 @@ func TestTransactionRequiresPositivePublicProof(t *testing.T) {
 			})
 			if verifiedOld != (tt.end == "old") {
 				t.Fatal("unexpected rollback verification")
+			}
+			if (tt.restartFails || tt.name == "wrong origin bytes") && ready.Len() != 0 {
+				t.Fatal("edge proof was invited before origin verification")
 			}
 			if (e == nil) != (tt.end == "new") || n != tt.calls {
 				t.Fatalf("err=%v restarts=%d", e, n)

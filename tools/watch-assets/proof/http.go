@@ -20,7 +20,10 @@ func get(url string, stage bool, cookie *http.Cookie) ([]byte, error) {
 	}
 	req.Header.Set("Cache-Control", "no-cache")
 	if cookie != nil {
-		if !stage || req.URL.Scheme+"://"+req.URL.Host != staging || req.URL.Path != "/api/live/status" || req.URL.User != nil {
+		host := req.URL.Scheme + "://" + req.URL.Host
+		viewer := req.URL.Path == "/watch" || req.URL.Path == "/watch/popout"
+		status := stage && host == staging && req.URL.Path == "/api/live/status"
+		if req.URL.User != nil || (host != staging && host != "https://balcony.dryl.io") || (!viewer && !status) {
 			return nil, fmt.Errorf("invalid session destination")
 		}
 		req.AddCookie(cookie)
@@ -49,12 +52,17 @@ func run(b *bundle.Bundle, revision, origin string, sustain, interval time.Durat
 		return err
 	}
 	var session *http.Cookie
+	var err error
 	if stage {
-		var err error
 		session, err = stageSession()
-		if err != nil {
-			return err
-		}
+	} else {
+		session, err = viewerSession()
+	}
+	if err != nil {
+		return err
+	}
+	if err := verifyPages(origin, b.Version, session); err != nil {
+		return err
 	}
 	// fragmentsSent counts retained files; observe growth after restart, then
 	// require uninterrupted fresh HLS throughout the entire 90 second sample.
@@ -98,16 +106,19 @@ func assetHashes(b *bundle.Bundle, origin, version string, stage, restore bool) 
 		if f.Path == bundle.Stamp {
 			continue
 		}
-		data, err := get(origin+"/watch-assets/"+path.Base(f.Path)+"?v="+version, stage, nil)
-		if err != nil {
-			return err
-		}
 		want := f.New
 		if restore {
 			want = f.Old
 		}
-		if bundle.Sum(data) != bundle.Sum(want) {
-			return fmt.Errorf("wrong served bytes: %s", f.Path)
+		name := path.Base(f.Path)
+		for _, ref := range []string{"/watch-assets/releases/" + version + "/" + name, "/watch-assets/" + name + "?v=" + version} {
+			data, err := get(origin+ref, stage, nil)
+			if err != nil {
+				return err
+			}
+			if bundle.Sum(data) != bundle.Sum(want) {
+				return fmt.Errorf("wrong served bytes: %s", ref)
+			}
 		}
 	}
 	return nil

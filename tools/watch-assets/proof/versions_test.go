@@ -22,7 +22,11 @@ func TestKnownVersionsAcrossRollback(t *testing.T) {
 			askedUnknown := false
 			client.Transport = responder(func(req *http.Request) (*http.Response, error) {
 				body, code, cache := "base", 200, "public, max-age=31536000, immutable"
-				switch req.URL.Query().Get("v") {
+				v := req.URL.Query().Get("v")
+				if v == "" {
+					v = strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/watch-assets/releases/"), "/viewer-ui.js")
+				}
+				switch v {
 				case old:
 					if mode == "old-served-new" {
 						body = "candidate"
