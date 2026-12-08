@@ -52,4 +52,20 @@ if ! command -v go >/dev/null 2>&1; then
   echo "[fail] go required for native manifest shipVerify (fleetctl ship-verify)" >&2
   exit 1
 fi
+# fleetctl only honors PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH (not BROWSERS_PATH).
+if [[ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ]]; then
+  for chrome in \
+    "${PLAYWRIGHT_BROWSERS_PATH:-}/chromium-"*/chrome-linux/chrome \
+    "${HOME}/.cache/ms-playwright/chromium-"*/chrome-linux/chrome \
+    /usr/bin/chromium /usr/bin/chromium-browser; do
+    if [[ -x "$chrome" ]]; then
+      export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$chrome"
+      break
+    fi
+  done
+fi
+if [[ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" || ! -x "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}" ]]; then
+  echo "[fail] shipVerify needs a Chromium binary (install playwright chromium or set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)" >&2
+  exit 1
+fi
 go run -C "${root}/directory/tools/fleetctl" . ship-verify balcony --directory "${root}/directory" --repos-root "$root"
