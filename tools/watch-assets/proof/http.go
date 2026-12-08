@@ -24,7 +24,8 @@ func Run(b *bundle.Bundle, revision, origin string) error {
 
 func run(b *bundle.Bundle, revision, origin string, sustain, interval time.Duration) error {
 	stage := origin == site.Staging
-	if !stage && origin != site.Production {
+	loopback := origin == site.Loopback
+	if !stage && !loopback && origin != site.Production {
 		return fmt.Errorf("unknown origin")
 	}
 	server := at(origin)
@@ -33,9 +34,12 @@ func run(b *bundle.Bundle, revision, origin string, sustain, interval time.Durat
 	}
 	var session *http.Cookie
 	var err error
-	if stage {
+	switch {
+	case stage:
 		session, err = stageSession()
-	} else {
+	default:
+		// Production and the private fixture both accept a real agent session
+		// cookie; the fixture identity mock only checks that the cookie exists.
 		session, err = viewerSession()
 	}
 	if err != nil {

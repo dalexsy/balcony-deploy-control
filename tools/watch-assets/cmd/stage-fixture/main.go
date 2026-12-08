@@ -31,6 +31,15 @@ func run(ctx context.Context) error {
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"ok":true,"settings":{"width":640,"height":360,"fps":15,"focus_mode":"manual"}}`)
 	})
+	// Private fixture identity: staging dryl-auth rejects production SSO cookies.
+	mux.HandleFunc("GET /api/auth/verify", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := r.Cookie("dryl_session"); err != nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Dryl-Username", "agent")
+		w.Header().Set("X-Dryl-User", "agent")
+	})
 	srv := http.Server{Handler: mux, ReadHeaderTimeout: 2 * time.Second}
 	go srv.Serve(camera)
 	defer srv.Close()
