@@ -97,7 +97,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: "24"
-      - name: Test pinned source and seal private artifact
+      - name: Test pinned source and build delivery tools
         run: |
           set -euo pipefail
           cd "$REPOS_ROOT"
@@ -106,9 +106,6 @@ jobs:
           go build -C control/tools/watch-assets -o "$D/deliver" .
           go build -C control/tools/watch-assets -o "$D/fixture" ./cmd/stage-fixture
           cd balcony-log
-          digest=$("$D/deliver" pack "$BASE" "$SHA" "$D/bundle.json")
-          echo "DIGEST=$digest" >> "$GITHUB_ENV"
-          echo "watch SHA=$SHA base=$BASE artifact-sha256=$digest"
           bash ../control/scripts/watch-source.sh
           playwright-core install chromium
           playwright-core screenshot --browser chromium about:blank "$D/chromium-smoke.png"

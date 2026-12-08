@@ -13,6 +13,10 @@ binary=$(sha256sum "$D/balcony-watch" | cut -d' ' -f1)
 revision=$("$D/balcony-watch" -version 2>&1 | awk '{print $NF}')
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 git -C balcony-log diff --quiet "$revision" "$SHA" -- server-go
+export DIGEST
+DIGEST=$(cd balcony-log && "$D/deliver" pack "$BASE" "$SHA" "$D/bundle.json" "$revision")
+echo "DIGEST=$DIGEST" >> "$GITHUB_ENV"
+echo "watch SHA=$SHA base=$BASE artifact-sha256=$DIGEST"
 echo "BINARY=$binary" >> "$GITHUB_ENV"
 echo "REVISION=$revision" >> "$GITHUB_ENV"
 export REVISION=$revision
@@ -24,7 +28,6 @@ git -C balcony-log ls-tree -r --name-only "$BASE" -- \
   src/server/routes/watch-html-head.ts src/server/watch/watch-asset-version.ts > "$D/paths"
 if grep -E '\.mjs$' "$D/paths"; then exit 1; fi
 tar -C /home/pi/balcony-log --no-recursion -cf - -T "$D/paths" | tar -C "$D/root" -xf -
-"$D/deliver" stage "$D/bundle.json" "$DIGEST" "$D/root"
 "$D/fixture" > "$D/endpoints" &
 fixture=$!
 server=
@@ -35,10 +38,21 @@ cleanup() {
 trap cleanup EXIT
 for ((i=0;i<50;i++)); do [[ -s "$D/endpoints" ]] && break; sleep .1; done
 read -r source camera < "$D/endpoints"
-env -i PATH=/usr/bin:/bin HOME="$D" DRYL_ENV=staging FRAME_ACCESS_SECRET="$(openssl rand -hex 32)" \
-  "$D/balcony-watch" -root "$D/root" -source "$source" -camera "$camera" \
-  -listen 127.0.0.1:3838 -media-dir "$D/media" -hls-dir "$D/hls" &
-server=$!
+key=$(openssl rand -hex 32)
+start() {
+  env -i PATH=/usr/bin:/bin HOME="$D" DRYL_ENV=staging FRAME_ACCESS_SECRET="$key" \
+    "$D/balcony-watch" -root "$D/root" -source "$source" -camera "$camera" \
+    -listen 127.0.0.1:3838 -media-dir "$D/media" -hls-dir "$D/hls" &
+  server=$!
+}
+stop() { kill "$server"; wait "$server"; server=; }
+# Exercise the same three transitions as a real release with rollback, in
+# one private root: old HTML + old assets, promoted viewer, then old again.
+start
+"$D/deliver" verify-restored "$D/bundle.json" "$DIGEST" "$revision"
+stop
+"$D/deliver" stage "$D/bundle.json" "$DIGEST" "$D/root"
+start
 # Staging's resolver need not serve its own TLS name. Give only this process
 # tree a hosts mapping. No system hosts/DNS changes or TLS exceptions.
 cp /etc/hosts "$D/hosts"
@@ -49,3 +63,7 @@ unshare --user --map-root-user --mount --propagation private bash -ec '
   bash control/scripts/watch-proof.sh
 '
 kill -0 "$server"
+stop
+"$D/deliver" stage-restore "$D/bundle.json" "$DIGEST" "$D/root"
+start
+"$D/deliver" verify-restored "$D/bundle.json" "$DIGEST" "$revision"

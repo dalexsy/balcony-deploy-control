@@ -137,6 +137,14 @@ func run(ctx context.Context, args []string) error {
 		if len(args) == 4 {
 			return install.Apply(args[3], b.Files)
 		}
+	case "stage-restore":
+		if len(args) == 4 {
+			return install.Restore(args[3], b.Files)
+		}
+	case "verify-restored":
+		if len(args) == 4 {
+			return proof.Restored(b, args[3])
+		}
 	case "origin":
 		if len(args) == 5 {
 			return proof.Run(b, args[3], args[4])

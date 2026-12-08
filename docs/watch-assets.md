@@ -2,8 +2,10 @@
 
 Inputs: the full SHA of pushed `balcony-log` main and its pre-fix base. The
 range must be watch-only: tests, docs, watch browser TypeScript, its existing
-generated JS entries, digest manifest and stamp. No server, template, Angular
-or dependency change is eligible. The digest manifest is build evidence, not
+generated JS entries, digest manifest and stamp. A Go change already delivered
+separately is excluded only when the entire candidate `server-go` tree matches
+the revision of the binary copied from production. No backend, template, Angular
+or dependency change is installed by this workflow. The digest manifest is build evidence, not
 a replacement for live files. Production keeps its independent Go revision.
 
 ```
@@ -16,6 +18,9 @@ private fixture supplies H.264 and camera settings to a temporary copy of the
 running production Go executable. Only the test process sees the temporary
 frame key, HLS and media paths. Staging nginx, its TLS name and real local
 identity service are used. No Node service is started; no camera is contacted.
+The isolated staging service first starts on the base assets, restarts on the
+candidate for browser tests, then restores the base and proves fresh HLS and
+the original bytes again. All three transitions use the same staged executable.
 The run-private build tree places locked third-party modules at
 `../../node_modules` relative to the app (esbuild records that path in the
 JS), the pinned dryl type helper in its sibling checkout, and the app's root
