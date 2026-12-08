@@ -99,8 +99,8 @@ func run(ctx context.Context, args []string) error {
 	if len(args) < 3 {
 		return fmt.Errorf("usage: deliver pack BASE SHA OUT | stage|origin|promote|rollback BUNDLE DIGEST ...")
 	}
-	if args[0] == "pack" && len(args) == 4 {
-		b, err := bundle.Pack(args[1], args[2])
+	if args[0] == "pack" && (len(args) == 4 || len(args) == 5) {
+		b, err := bundle.Pack(args[1], args[2], args[4:]...)
 		if err != nil {
 			return err
 		}

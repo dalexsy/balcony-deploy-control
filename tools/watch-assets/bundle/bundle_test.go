@@ -80,6 +80,12 @@ func TestPackOnlyChangedGitBlobs(t *testing.T) {
 	if _, e := Pack(base, sha); e == nil {
 		t.Fatal("accepted backend changes")
 	}
+	if _, e := Pack(base, sha, base); e == nil {
+		t.Fatal("accepted backend changes not present in the installed binary revision")
+	}
+	if same, e := Pack(base, sha, sha); e != nil || len(same.Files) != 2 || same.Files[0].Path != Static+"watch-video.js" || same.Files[1].Path != Stamp {
+		t.Fatalf("already installed backend must not be copied in the watch bundle: %v %v", same, e)
+	}
 	for _, p := range []string{"src/server/static/../watch/viewer.js", "src/server/static/dryl-fleet-runtime-config.js", "/etc/hosts"} {
 		b.Files[0].Path = p
 		if b.Validate() == nil {

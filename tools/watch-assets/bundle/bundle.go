@@ -39,7 +39,7 @@ func git(args ...string) ([]byte, error) {
 	return cmd.Output()
 }
 
-func Pack(base, sha string) (*Bundle, error) {
+func Pack(base, sha string, deployedBackend ...string) (*Bundle, error) {
 	if !shaRE.MatchString(base) || !shaRE.MatchString(sha) || base == sha {
 		return nil, fmt.Errorf("two distinct full SHAs required")
 	}
@@ -55,6 +55,18 @@ func Pack(base, sha string) (*Bundle, error) {
 	if _, err := git("merge-base", "--is-ancestor", base, sha); err != nil {
 		return nil, err
 	}
+	// A Go release may already have shipped separately, ahead of the viewer.
+	// Never include those files: compare their whole Git tree to the revision
+	// reported by the production binary. Staging and promotion recheck the binary.
+	backendOK := false
+	if len(deployedBackend) == 1 && shaRE.MatchString(deployedBackend[0]) {
+		if _, err := git("diff", "--quiet", sha, deployedBackend[0], "--", "server-go"); err != nil {
+			return nil, fmt.Errorf("candidate backend differs from installed backend: %w", err)
+		}
+		backendOK = true
+	} else if len(deployedBackend) != 0 {
+		return nil, fmt.Errorf("expected a full deployed backend revision")
+	}
 	read := func(rev, path string) ([]byte, error) { return git("cat-file", "blob", rev+":"+path) }
 	diff, err := git("diff", "--no-renames", "--name-only", "-z", base, sha)
 	if err != nil {
@@ -63,6 +75,9 @@ func Pack(base, sha string) (*Bundle, error) {
 	var b = &Bundle{Base: base, SHA: sha}
 	changed := map[string]bool{}
 	for _, p := range strings.Split(strings.TrimSuffix(string(diff), "\x00"), "\x00") {
+		if backendOK && strings.HasPrefix(p, "server-go/") {
+			continue
+		}
 		if !allowedSource.MatchString(p) && p != digests && !(strings.HasPrefix(p, Static) && nameRE.MatchString(strings.TrimPrefix(p, Static))) {
 			return nil, fmt.Errorf("not a watch-only range: %q", p)
 		}
