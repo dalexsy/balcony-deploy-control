@@ -145,6 +145,10 @@ func run(ctx context.Context, args []string) error {
 		if len(args) == 4 {
 			return proof.Restored(b, args[3])
 		}
+	case "verify-versions":
+		if len(args) == 4 {
+			return proof.KnownVersions(b, args[3])
+		}
 	case "origin":
 		if len(args) == 5 {
 			return proof.Run(b, args[3], args[4])

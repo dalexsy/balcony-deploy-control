@@ -8,6 +8,7 @@ while ! curl -fsS --max-time 4 "$BALCONY_PUBLIC_URL/api/health?t=$SECONDS" | gre
   sleep 2
 done
 "$D/deliver" origin "$D/bundle.json" "$DIGEST" "$REVISION" "$BALCONY_PUBLIC_URL"
+"$D/deliver" verify-versions "$D/bundle.json" "$DIGEST" "$BALCONY_PUBLIC_URL"
 umask 077
 export WATCH_SCREENSHOT_DIR="$HOME/.local/state/balcony-watch-delivery/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/${BALCONY_PUBLIC_URL##*/}"
 cd balcony-log

@@ -67,3 +67,4 @@ stop
 "$D/deliver" stage-restore "$D/bundle.json" "$DIGEST" "$D/root"
 start
 "$D/deliver" verify-restored "$D/bundle.json" "$DIGEST" "$revision"
+"$D/deliver" verify-versions "$D/bundle.json" "$DIGEST" http://127.0.0.1:3838
