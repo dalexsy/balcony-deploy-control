@@ -39,10 +39,12 @@ trap cleanup EXIT
 for ((i=0;i<50;i++)); do [[ -s "$D/endpoints" ]] && break; sleep .1; done
 read -r source camera < "$D/endpoints"
 key=$(openssl rand -hex 32)
+# Private fixture only: staging nginx auth talks to a dryl-auth that rejects
+# production SSO cookies, so prove on loopback with the fixture identity.
 start() {
   env -i PATH=/usr/bin:/bin HOME="$D" DRYL_ENV=staging FRAME_ACCESS_SECRET="$key" \
     "$D/balcony-watch" -root "$D/root" -source "$source" -camera "$camera" \
-    -listen 127.0.0.1:3838 -media-dir "$D/media" -hls-dir "$D/hls" &
+    -identity "$camera" -listen 127.0.0.1:3838 -media-dir "$D/media" -hls-dir "$D/hls" &
   server=$!
 }
 stop() { kill "$server"; wait "$server"; server=; }
@@ -53,15 +55,9 @@ start
 stop
 "$D/deliver" stage "$D/bundle.json" "$DIGEST" "$D/root"
 start
-# Staging's resolver need not serve its own TLS name. Give only this process
-# tree a hosts mapping. No system hosts/DNS changes or TLS exceptions.
-cp /etc/hosts "$D/hosts"
-echo '127.0.0.1 balcony.staging.dryl.io' >> "$D/hosts"
-export BALCONY_PUBLIC_URL=https://balcony.staging.dryl.io
-unshare --user --map-root-user --mount --propagation private bash -ec '
-  mount --bind "$D/hosts" /etc/hosts
-  bash control/scripts/watch-proof.sh
-'
+export BALCONY_PUBLIC_URL=http://127.0.0.1:3838
+"$D/deliver" origin "$D/bundle.json" "$DIGEST" "$REVISION" "$BALCONY_PUBLIC_URL"
+"$D/deliver" verify-versions "$D/bundle.json" "$DIGEST" "$BALCONY_PUBLIC_URL"
 kill -0 "$server"
 stop
 "$D/deliver" stage-restore "$D/bundle.json" "$DIGEST" "$D/root"

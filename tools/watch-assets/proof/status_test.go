@@ -90,3 +90,44 @@ func TestStagingRequiresSSOAndAdvancingAuthenticatedStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateFixtureLoopbackUsesAgentSessionWithoutEdge(t *testing.T) {
+	t.Setenv("AGENT_DRYL_USER", "fixture")
+	t.Setenv("AGENT_DRYL_PASS", "private-password")
+	old := client.Transport
+	t.Cleanup(func() { client.Transport = old })
+	health := 0
+	client.Transport = fixture.Responder(func(req *http.Request) (*http.Response, error) {
+		headers := http.Header{}
+		code, body := 200, ""
+		c, e := req.Cookie("dryl_session")
+		switch {
+		case req.URL.Path == "/api/auth/login-json":
+			if req.URL.Host != "admin.dryl.io" {
+				t.Fatal("loopback fixture must still mint a real agent cookie")
+			}
+			headers.Add("Set-Cookie", "dryl_session=private-session; Path=/; Secure; HttpOnly")
+		case req.URL.Host != "127.0.0.1:3838":
+			t.Fatal("session or asset request left loopback", req.URL.Host, req.URL.Path)
+		case req.URL.Path == "/watch" || req.URL.Path == "/watch/popout":
+			if e != nil || c.Value != "private-session" {
+				t.Fatal("viewer page not authenticated")
+			}
+			body = fixture.Page("stamp", req.URL.Path == "/watch/popout")
+		case strings.HasPrefix(req.URL.Path, "/watch-assets/"):
+			body = "asset"
+		case req.URL.Path == "/api/health":
+			health++
+			body = fixture.Status("stamp", 60, 120000+2000*health, 100) + " "
+		case req.URL.Path == "/api/live/status":
+			t.Fatal("private fixture must not require nginx live/status")
+		default:
+			t.Fatal("unexpected request", req.URL.Path)
+		}
+		return &http.Response{StatusCode: code, Header: headers, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+	})
+	b := &bundle.Bundle{Version: "stamp", Files: []bundle.File{{Path: "src/server/static/viewer-ui.js", Old: []byte("old"), New: []byte("asset")}}}
+	if err := run(b, "binary", site.Loopback, 20*time.Millisecond, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+}

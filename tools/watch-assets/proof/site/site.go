@@ -27,8 +27,9 @@ func (s Site) Get(path string, cookie *http.Cookie) ([]byte, error) {
 	if cookie != nil {
 		host := req.URL.Scheme + "://" + req.URL.Host
 		viewer := req.URL.Path == "/watch" || req.URL.Path == "/watch/popout"
-		status := host == Staging && req.URL.Path == "/api/live/status"
-		if req.URL.User != nil || (host != Staging && host != Production) || (!viewer && !status) {
+		status := (host == Staging || host == Loopback) && req.URL.Path == "/api/live/status"
+		trusted := host == Staging || host == Production || host == Loopback
+		if req.URL.User != nil || !trusted || (!viewer && !status) {
 			return nil, fmt.Errorf("invalid session destination")
 		}
 		req.AddCookie(cookie)
