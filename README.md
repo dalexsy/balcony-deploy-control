@@ -1,12 +1,26 @@
 # balcony-deploy-control
 
-Immutable reusable workflow for balcony production promotion.
+Control workflows for Balcony delivery and fleet checks.
 
-The app repository may build and test code, but it cannot authorize production.
-This repository verifies the caller, exact `main` SHA, artifact SHA-256, and
-staging audit before requesting deployment with a GitHub OIDC token.
+## Manual watch promotion: trust boundary
 
-Production must independently validate these OIDC claims:
+Only a manual dispatch on `dalexsy/balcony-deploy-control` `refs/heads/main`
+runs [watch asset delivery](docs/watch-assets.md). A push or PR in the private
+app repo is not a dispatch. The privileged components here are the control
+repository's reviewed workflow, its dispatch permissions, and its self-hosted
+staging control runner: the runner has read keys for source, agent SSO for
+proof, and existing SSH access to the production service account.
+
+The workflow checks the pinned app main revision, stages the digest on Go,
+then uses the runner's SSH transport to promote that same digest. The digest
+binds the bytes; it does not authorize an operator. This path does **not**
+request an OIDC token, call an OIDC deployment endpoint, or grant production
+credentials to an app-repository workflow.
+
+## Separate OIDC endpoint contract
+
+For an app-caller promotion using an OIDC endpoint, production must
+independently validate these claims:
 
 - `repository = dalexsy/balcony-log`
 - `ref = refs/heads/main`
@@ -14,9 +28,8 @@ Production must independently validate these OIDC claims:
 - `job_workflow_ref` identifies this workflow at an allowlisted immutable SHA
 - `run_id` and `run_attempt` have not been used before
 
-The endpoint must reject missing, stale, replayed, or mismatched evidence. No
-SSH key, local environment variable, deploy marker, or conversational claim is
-authorization.
+That endpoint must reject missing, stale, replayed, or mismatched evidence.
+An SSH key or local marker is not a substitute for its OIDC checks.
 
 ## Production delivery (operator)
 
@@ -24,18 +37,18 @@ For a watch-browser-only change on the Go service, use the separate
 [manual watch asset promotion](docs/watch-assets.md). It neither builds
 Angular libraries nor starts a Node service.
 
-Manual ship after `balcony-log` is on `main`:
+Legacy full-application manual workflow (not the Go watch-only path):
 
 ```bash
 gh workflow run unattended-balcony-delivery --repo dalexsy/balcony-deploy-control
 ```
 
-Workflow: `.github/workflows/unattended-balcony-delivery.yml` — builds an attested
+Workflow: `.github/workflows/unattended-balcony-delivery.yml` — builds a digest-checked
 tarball, runs `scripts/activate-production.sh` on the staging control runner, then
 fail-closed manifest `shipVerify` via `scripts/post-activate-ship-verify.sh`.
 `directory/scripts/pi-deploy-dryl-site.py` refuses balcony / `exclusiveHardwareResource` sites.
 
-The delivery workflow builds the Go `tools/activation` checks into the attested
+The full-application workflow builds the Go `tools/activation` checks into the
 artifact. Staging must activate that artifact and report the candidate commit and
 live asset version before production runs. Both static and restart production
 activations require fresh fragments and post-activate `shipVerify`; neither has

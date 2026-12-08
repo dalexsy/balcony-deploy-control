@@ -16,8 +16,16 @@ private fixture supplies H.264 and camera settings to a temporary copy of the
 running production Go executable. Only the test process sees the temporary
 frame key, HLS and media paths. Staging nginx, its TLS name and real local
 identity service are used. No Node service is started; no camera is contacted.
+The run-private build tree places locked third-party modules at
+`../../node_modules` relative to the app (esbuild records that path in the
+JS), the pinned dryl type helper in its sibling checkout, and the app's root
+`tsconfig.json` in place. No first-party npm package is installed or built.
+The job removes its private checkouts, browser, fixture and dependency files
+on success or failure.
 
-Promotion requires the staging origin to pass sustained fresh Go health,
+Promotion requires the staging origin to deny anonymous live status and,
+over SSO, return H.264 stream mode, matching Go and watch versions, and fresh
+advancing fMP4 fragments on `/api/live/status`. It also requires fresh Go health,
 exact versioned HTTP asset hashes, authenticated screen FPS and the stale-tab
 regression. It also requires a working production manifest `ship-verify`
 **before writing** and after restarting `balcony-watch`. Legacy versions of
@@ -30,7 +38,9 @@ private app bundle nor household images are uploaded to the public control repo.
 Only existing regular files matching the reviewed preimages can be replaced;
 the stamp is last. A mismatched file aborts the transaction. An unsuccessful
 public proof or closed SSH session restores the preimages and restarts the
-same service. The production transaction directory printed in the run log
+same service. Rollback then verifies the **old** loaded stamp, actual served
+preimage hashes and fresh advancing HLS at Go loopback, without trusting edge
+caches or a successful restart exit code. The production transaction directory printed in the run log
 holds the artifact and helper for recovery (including after a host crash).
 From the staging control runner, `ssh pi@192.168.178.79` and run, in that
 directory, `flock -n ~/.watch-assets.lock ./deliver rollback bundle.json <logged-sha256>`; it will not

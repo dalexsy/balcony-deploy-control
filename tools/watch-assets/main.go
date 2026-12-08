@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -32,8 +33,15 @@ func production(ctx context.Context, b *bundle.Bundle, args []string) error {
 	if host, _ := os.Hostname(); host != "dryl-prod" {
 		return fmt.Errorf("production host required")
 	}
+	const binaryPath = "/opt/balcony-watch/current/balcony-watch"
+	output, err := exec.Command(binaryPath, "-version").CombinedOutput()
+	version := regexp.MustCompile(`\b[0-9a-f]{40}$`).FindString(strings.TrimSpace(string(output)))
+	if err != nil || version == "" {
+		return fmt.Errorf("cannot identify installed Go revision")
+	}
+	verifyRestored := func() error { return proof.Restored(b, version) }
 	if args[0] == "rollback" {
-		return restoreAndRestart(root, b, restart)
+		return restoreAndRestart(root, b, restart, verifyRestored)
 	}
 	if len(args) != 4 {
 		return fmt.Errorf("missing staged executable digest")
@@ -44,23 +52,29 @@ func production(ctx context.Context, b *bundle.Bundle, args []string) error {
 	if err != nil {
 		return err
 	}
-	for _, binary := range []string{"/proc/" + strings.TrimSpace(string(pid)) + "/exe", "/opt/balcony-watch/current/balcony-watch"} {
+	for _, binary := range []string{"/proc/" + strings.TrimSpace(string(pid)) + "/exe", binaryPath} {
 		data, err := os.ReadFile(binary)
 		if err != nil || bundle.Sum(data) != args[3] {
 			return fmt.Errorf("staged binary no longer matches %s", binary)
 		}
 	}
-	return transaction(ctx, root, b, args[2], os.Stdin, os.Stdout, restart)
+	return transaction(ctx, root, b, args[2], os.Stdin, os.Stdout, restart, verifyRestored)
 }
 
-func restoreAndRestart(root string, b *bundle.Bundle, restart func() error) error {
+func restoreAndRestart(root string, b *bundle.Bundle, restart, verifyRestored func() error) error {
 	if err := install.Restore(root, b.Files); err != nil {
 		return err
 	}
-	return restart()
+	if err := restart(); err != nil {
+		return err
+	}
+	if err := verifyRestored(); err != nil {
+		return fmt.Errorf("rollback NOT verified: %w", err)
+	}
+	return nil
 }
 
-func transaction(ctx context.Context, root string, b *bundle.Bundle, digest string, in io.Reader, out io.Writer, restart func() error) error {
+func transaction(ctx context.Context, root string, b *bundle.Bundle, digest string, in io.Reader, out io.Writer, restart, verifyRestored func() error) error {
 	if err := install.Apply(root, b.Files); err != nil {
 		return err
 	}
@@ -87,7 +101,7 @@ func transaction(ctx context.Context, root string, b *bundle.Bundle, digest stri
 	}
 	if err := verify(); err != nil {
 		fmt.Fprintln(os.Stderr, "Restoring preimages and restarting", service)
-		return errors.Join(err, restoreAndRestart(root, b, restart))
+		return errors.Join(err, restoreAndRestart(root, b, restart, verifyRestored))
 	}
 	return nil
 }

@@ -12,5 +12,5 @@ umask 077
 export WATCH_SCREENSHOT_DIR="$HOME/.local/state/balcony-watch-delivery/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/${BALCONY_PUBLIC_URL##*/}"
 cd balcony-log
 npm run verify:screen-fps
-./node_modules/.bin/tsx scripts/verify-watch/stale-playhead.ts
-WATCH_PROBE_SLOW_REFILL=1 ./node_modules/.bin/tsx scripts/verify-watch/stale-playhead.ts
+"$D/node_modules/.bin/tsx" scripts/verify-watch/stale-playhead.ts
+WATCH_PROBE_SLOW_REFILL=1 "$D/node_modules/.bin/tsx" scripts/verify-watch/stale-playhead.ts

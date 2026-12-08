@@ -151,7 +151,7 @@ func (b *Bundle) Validate() error {
 		seen[f.Path] = true
 		if f.Path == Stamp {
 			m := stampRE.FindSubmatch(f.New)
-			if len(m) != 2 || string(m[1]) != b.Version {
+			if len(m) != 2 || string(m[1]) != b.Version || b.PriorVersion() == "" || b.PriorVersion() == b.Version {
 				return fmt.Errorf("invalid stamp")
 			}
 		} else if !strings.HasPrefix(f.Path, Static) || !nameRE.MatchString(strings.TrimPrefix(f.Path, Static)) {
@@ -159,6 +159,18 @@ func (b *Bundle) Validate() error {
 		}
 	}
 	return nil
+}
+
+// PriorVersion is read from the exact rollback preimage, not a later live response.
+func (b *Bundle) PriorVersion() string {
+	for _, f := range b.Files {
+		if f.Path == Stamp {
+			if m := stampRE.FindSubmatch(f.Old); len(m) == 2 {
+				return string(m[1])
+			}
+		}
+	}
+	return ""
 }
 
 func Load(path, digest string) (*Bundle, error) {

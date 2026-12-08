@@ -33,14 +33,24 @@ func TestTransactionRequiresPositivePublicProof(t *testing.T) {
 				t.Fatal(e)
 			}
 			b := bundle.Bundle{Files: []bundle.File{{Path: "asset", Old: []byte("old"), New: []byte("new")}}}
-			n := 0
+			n, verifiedOld := 0, false
 			e = transaction(context.Background(), root, &b, "sha", strings.NewReader(tt.reply), io.Discard, func() error {
 				n++
 				if n == 1 && tt.restartFails {
 					return errors.New("restart failed")
 				}
 				return nil
+			}, func() error {
+				verifiedOld = true
+				data, e := os.ReadFile(path)
+				if e != nil || string(data) != "old" || n != 2 {
+					t.Fatal("verified before restore/restart")
+				}
+				return nil
 			})
+			if verifiedOld != (tt.end == "old") {
+				t.Fatal("unexpected rollback verification")
+			}
 			if (e == nil) != (tt.end == "new") || n != tt.calls {
 				t.Fatalf("err=%v restarts=%d", e, n)
 			}
@@ -49,5 +59,13 @@ func TestTransactionRequiresPositivePublicProof(t *testing.T) {
 				t.Fatalf("bytes=%q err=%v", data, e)
 			}
 		})
+	}
+}
+
+func TestRestorationProofFailureIsReported(t *testing.T) {
+	want := errors.New("old bytes not served")
+	err := restoreAndRestart(t.TempDir(), &bundle.Bundle{}, func() error { return nil }, func() error { return want })
+	if !errors.Is(err, want) {
+		t.Fatalf("lost rollback proof failure: %v", err)
 	}
 }
