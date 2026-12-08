@@ -53,11 +53,12 @@ if ! command -v go >/dev/null 2>&1; then
   exit 1
 fi
 # fleetctl only honors PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH (not BROWSERS_PATH).
+# Prefer the distro Chromium: Playwright's ARM builds lack H.264 MSE codecs.
 if [[ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ]]; then
   for chrome in \
+    /usr/bin/chromium /usr/bin/chromium-browser \
     "${PLAYWRIGHT_BROWSERS_PATH:-}/chromium-"*/chrome-linux/chrome \
-    "${HOME}/.cache/ms-playwright/chromium-"*/chrome-linux/chrome \
-    /usr/bin/chromium /usr/bin/chromium-browser; do
+    "${HOME}/.cache/ms-playwright/chromium-"*/chrome-linux/chrome; do
     if [[ -x "$chrome" ]]; then
       export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$chrome"
       break
@@ -65,7 +66,8 @@ if [[ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ]]; then
   done
 fi
 if [[ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" || ! -x "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}" ]]; then
-  echo "[fail] shipVerify needs a Chromium binary (install playwright chromium or set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)" >&2
+  echo "[fail] shipVerify needs a Chromium with H.264 (install distro chromium or set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)" >&2
   exit 1
 fi
+echo "[shipVerify] chromium=$PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH"
 go run -C "${root}/directory/tools/fleetctl" . ship-verify balcony --directory "${root}/directory" --repos-root "$root"
