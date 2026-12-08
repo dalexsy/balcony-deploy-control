@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"balcony-watch-delivery/bundle"
+	"balcony-watch-delivery/proof/internal/fixture"
 )
 
 func TestRollbackRequiresRestoredStampServedBytesAndFreshFragments(t *testing.T) {
-	const before = "20261001000000-0123456789"
+	const before = "20000101000000-aaaaaaaaaa"
 	b := &bundle.Bundle{Version: "future", Files: []bundle.File{
 		{Path: bundle.Static + "viewer.js", Old: []byte("original"), New: []byte("replacement")},
 		{Path: bundle.Stamp, Old: []byte(`export const WATCH_ASSET_VERSION = "` + before + `";`)},
@@ -28,14 +29,15 @@ func TestRollbackRequiresRestoredStampServedBytesAndFreshFragments(t *testing.T)
 						w.WriteHeader(503)
 						return
 					}
-					if mode == "frozen" {
-						n = 2
-					}
 					v := before
 					if mode == "new stamp" {
 						v = b.Version
 					}
-					fmt.Fprint(w, healthy(v, n))
+					uptime, age := 120000+2000*n, 100
+					if mode == "frozen" {
+						uptime, age = 120000+n, 100+n
+					}
+					fmt.Fprint(w, fixture.Status(v, 60, uptime, age))
 				case "/watch-assets/viewer.js", "/watch-assets/releases/" + before + "/viewer.js":
 					if r.URL.Path == "/watch-assets/viewer.js" && r.URL.Query().Get("v") != before {
 						t.Error("wrong restore asset URL")

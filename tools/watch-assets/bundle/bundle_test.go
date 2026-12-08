@@ -36,6 +36,11 @@ func TestPackOnlyChangedGitBlobs(t *testing.T) {
 	g("init", "-b", "main")
 	g("config", "core.autocrlf", "false")
 	write("scripts/watch_build_entries.txt", "watch-video.ts\nviewer.ts\n")
+	write("src/server/routes/watch-html-head.ts", `href="/watch-assets/favicon-light.svg?v=${WATCH_ASSET_VERSION}"`)
+	write("src/server/watch/templates/popout.html", `src="/watch-assets/viewer.js?v={{ASSET_VERSION}}"`)
+	write(Static+"watch.css", "unchanged stylesheet")
+	write(Static+"favicon-light.svg", "unchanged icon")
+	write(Static+"site.webmanifest", "unversioned")
 	commit := func(s string) string {
 		write(Static+"watch-video.js", s)
 		write(Static+"viewer.js", "unchanged")
@@ -54,6 +59,15 @@ func TestPackOnlyChangedGitBlobs(t *testing.T) {
 	if e != nil || len(b.Files) != 2 || b.Files[0].Path != Static+"watch-video.js" || string(b.Files[0].Old) != "old" || string(b.Files[0].New) != "new" {
 		t.Fatalf("pack: %v %v", b, e)
 	}
+	if len(b.Before) != 4 || len(b.After) != 4 || b.Before["watch.css"] != Sum([]byte("unchanged stylesheet")) || b.After["favicon-light.svg"] != Sum([]byte("unchanged icon")) {
+		t.Fatal("incomplete or overbroad manifests")
+	}
+	h := b.After["viewer.js"]
+	b.After["viewer.js"] = b.After["watch.css"]
+	if b.Validate() == nil {
+		t.Fatal("accepted unexplained candidate bytes")
+	}
+	b.After["viewer.js"] = h
 	raw, _ := json.Marshal(b)
 	write("artifact", string(raw))
 	if _, e := Load("artifact", Sum(raw)); e != nil {
@@ -91,5 +105,10 @@ func TestPackOnlyChangedGitBlobs(t *testing.T) {
 		if b.Validate() == nil {
 			t.Fatalf("accepted unsafe path %s", p)
 		}
+	}
+	g("rm", Static+"favicon-light.svg")
+	g("commit", "-m", "incomplete fixture")
+	if _, err := gitManifest(g("rev-parse", "HEAD")); err == nil {
+		t.Fatal("omitted icon referenced by document")
 	}
 }

@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+
+	"balcony-watch-delivery/proof/site"
 )
 
-const staging = "https://balcony.staging.dryl.io"
-
 // These fields are emitted by Go's weblog.LiveStatus and stream.Hub.Status.
-// remuxFps is intentionally null; fragments and chunk age establish freshness.
+// remuxFps is intentionally null; fragmentsSent is a retained file count.
 type snapshot struct {
 	OK                                                          bool
 	Backend, Revision, WatchAssetVersion, Playback, PreviewMode string
@@ -20,33 +20,33 @@ type snapshot struct {
 		Format                                  string
 		Running, Hub, Copy, InitReady, Starting bool
 		FragmentsSent                           int
-		LastChunkAgeMs                          *int64
+		LastChunkAgeMs, UptimeMs                *int64
 	}
 }
 
-func sample(raw []byte, revision, version string, live bool) (int, error) {
+func sample(raw []byte, revision, version string, live bool) (chunkTime, error) {
 	var s snapshot
 	if err := json.Unmarshal(raw, &s); err != nil {
-		return 0, errors.New("invalid Go status JSON")
+		return chunkTime{}, errors.New("invalid Go status JSON")
 	}
 	v := s.Video
 	if !s.OK || s.Backend != "go" || s.Revision != revision || s.WatchAssetVersion != version {
-		return 0, errors.New("unhealthy Go response or wrong revision/stamp")
+		return chunkTime{}, errors.New("unhealthy Go response or wrong revision/stamp")
 	}
 	if live && (s.Playback != "h264" || s.PreviewMode != "stream") {
-		return 0, errors.New("live/status is not an H.264 stream")
+		return chunkTime{}, errors.New("live/status is not an H.264 stream")
 	}
 	if v.Format != "hls-fmp4" || !v.Hub || !v.Copy || !v.Running || v.Starting || !v.InitReady || v.FragmentsSent < 1 ||
-		v.LastChunkAgeMs == nil || *v.LastChunkAgeMs < 0 || *v.LastChunkAgeMs > 8000 {
-		return 0, errors.New("missing or stale completed HLS fragments")
+		v.LastChunkAgeMs == nil || *v.LastChunkAgeMs < 0 || *v.LastChunkAgeMs >= freshMs || v.UptimeMs == nil || *v.UptimeMs < *v.LastChunkAgeMs {
+		return chunkTime{}, errors.New("missing or stale completed HLS fragments")
 	}
-	return v.FragmentsSent, nil
+	return chunkTime{uptime: *v.UptimeMs, completed: *v.UptimeMs - *v.LastChunkAgeMs}, nil
 }
 
 // Use the same SSO origin as the app's authenticated browser checks. Cookies
 // stay in memory; no frame key, URL parameter, response body or redirect is logged.
 func stageSession() (*http.Cookie, error) {
-	resp, err := client.Get(staging + "/api/live/status")
+	resp, err := client.Get(site.Staging + "/api/live/status")
 	if err != nil {
 		return nil, errors.New("staging live/status unavailable")
 	}

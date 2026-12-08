@@ -1,4 +1,4 @@
-package proof
+package site
 
 import (
 	"fmt"
@@ -45,9 +45,9 @@ func pageRefs(text, version string, popout bool) error {
 	return nil
 }
 
-func verifyPages(origin, version string, session *http.Cookie) error {
+func (s Site) Pages(version string, session *http.Cookie) error {
 	for _, route := range []string{"/watch", "/watch/popout"} {
-		body, err := get(origin+route, origin == staging, session)
+		body, err := s.Get(route, session)
 		if err != nil {
 			return err
 		}

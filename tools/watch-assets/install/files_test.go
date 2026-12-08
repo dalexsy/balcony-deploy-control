@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"balcony-watch-delivery/bundle"
+	"balcony-watch-delivery/internal/testrelease"
+	"balcony-watch-delivery/publish"
 )
 
 func TestApplyRestoreDriftAndInterruptedRecovery(t *testing.T) {
@@ -26,38 +28,43 @@ func TestApplyRestoreDriftAndInterruptedRecovery(t *testing.T) {
 			t.Fatalf("%s = %q: %v", p, data, err)
 		}
 	}
-	files := []bundle.File{{Path: "asset", Old: []byte("old"), New: []byte("new")}, {Path: "stamp", Old: []byte("v1"), New: []byte("v2")}}
-	write("asset", "old")
-	write("stamp", "local")
+	b := testrelease.New(t, root)
+	const asset = bundle.Static + "viewer.js"
+	stamp := b.Files[len(b.Files)-1]
+	write(bundle.Stamp, "local")
 	write("unrelated", "keep")
-	if Apply(root, files) == nil {
+	if Apply(root, b) == nil {
 		t.Fatal("clobbered local edit")
 	}
-	check("asset", "old")
-	check("stamp", "local")
-	write("stamp", "v1")
-	if e := Apply(root, files); e != nil {
+	check(asset, "old")
+	check(bundle.Stamp, "local")
+	write(bundle.Stamp, string(stamp.Old))
+	if e := Apply(root, b); e != nil {
 		t.Fatal(e)
 	}
-	check("asset", "new")
-	check("stamp", "v2")
-	if e := Restore(root, files); e != nil {
+	check(asset, "new")
+	check(bundle.Stamp, string(stamp.New))
+	for _, step := range []func(string, *bundle.Bundle) error{Apply, Restore, Restore} {
+		if err := step(root, b); err != nil {
+			t.Fatal(err)
+		}
+		check(filepath.Join(publish.Store, b.Version, "viewer.js"), "new")
+		check(filepath.Join(publish.Store, b.PriorVersion(), "viewer.js"), "old")
+	}
+	check(asset, "old")
+	check(bundle.Stamp, string(stamp.Old))
+	write(asset, "new")
+	if e := Restore(root, b); e != nil {
 		t.Fatal(e)
 	}
-	check("asset", "old")
-	check("stamp", "v1")
-	write("asset", "new")
-	if e := Restore(root, files); e != nil {
-		t.Fatal(e)
-	}
-	check("asset", "old")
-	check("stamp", "v1")
-	write("asset", "new")
-	write("stamp", "third version")
-	if e := Restore(root, files); e == nil {
+	check(asset, "old")
+	check(bundle.Stamp, string(stamp.Old))
+	write(asset, "new")
+	write(bundle.Stamp, "third version")
+	if e := Restore(root, b); e == nil {
 		t.Fatal("clobbered a third version")
 	}
-	check("asset", "new")
-	check("stamp", "third version")
+	check(asset, "new")
+	check(bundle.Stamp, "third version")
 	check("unrelated", "keep")
 }

@@ -30,6 +30,7 @@ type File struct {
 type Bundle struct {
 	Base, SHA, Version string
 	Files              []File
+	Before, After      Manifest
 }
 
 func Sum(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
@@ -136,6 +137,12 @@ func Pack(base, sha string, deployedBackend ...string) (*Bundle, error) {
 	}
 	b.Version = string(m[1])
 	b.Files = append(b.Files, File{Stamp, old, newStamp})
+	if b.Before, err = gitManifest(base); err != nil {
+		return nil, err
+	}
+	if b.After, err = gitManifest(sha); err != nil {
+		return nil, err
+	}
 	return b, b.Validate()
 }
 
@@ -158,7 +165,7 @@ func (b *Bundle) Validate() error {
 			return fmt.Errorf("invalid asset path: %q", f.Path)
 		}
 	}
-	return nil
+	return b.validateImages()
 }
 
 // PriorVersion is read from the exact rollback preimage, not a later live response.

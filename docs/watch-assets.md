@@ -50,3 +50,44 @@ holds the artifact and helper for recovery (including after a host crash).
 From the staging control runner, `ssh pi@192.168.178.79` and run, in that
 directory, `flock -n ~/.watch-assets.lock ./deliver rollback bundle.json <logged-sha256>`; it will not
 overwrite a third version of any file. Recheck public playback after recovery.
+
+## Immutable watch releases
+
+First ship the compatible Go reader through its **binary-only** staging and
+production path (see `server-go/WATCH-ASSETS.md` in the app). With no store,
+the reader starts on the coherent installed base. Do not create an empty store.
+
+The watch artifact carries complete SHA-256 manifests from the base and target
+Git trees. These cover every reader-managed JS, stylesheet, CSS map and icon,
+including unchanged files. Only changed JS and the stamp need payload bytes.
+Unversioned resources (including the public manifest and its Android icons)
+stay in place; no runtime config, `.env`, or unrelated flat asset is archived.
+
+On stage and promote, `install.Apply` locks the root, checks the installed base,
+constructs private flat images, and reads back both images against the Git
+manifests. It syncs and renames the entire pair to `<root>/watch-asset-releases`
+before the first flat replacement. Its two direct children are named for their
+stamps. Neither activation nor rollback edits an image. With the verified pair
+present, the same artifact can finish an interrupted apply or restore; a third
+file value, missing/extra managed name or damaged image blocks both operations.
+An initial run cannot adopt already mixed flat files. The external production
+lock still spans transition, restart and public proof.
+
+**Next release:** a different retained pair blocks publication by design. Only
+when deliberately ending support for its older tabs, verify the current active
+stamp and complete flat base for the next artifact. Under the same host release
+lock with no install/restart in flight, rename the *whole* retained directory
+to a fresh private sibling outside the public tree on the same filesystem.
+Keep that archive and `<root>/.watch-stamp-bindings` (one private manifest
+digest per used stamp). Never empty the live directory, edit an image, remove
+the bindings, or reuse a stamp for different contents. The running reader
+retains its loaded images; a restart before the next pair is published serves
+only the coherent base. The next publication proceeds as a first install. Do
+not use an older artifact to roll back across a deliberately retired pair.
+
+For private interoperability testing without a delivery, set `WATCH_ASSET_TEST_APP`
+to an absolute, clean, pushed app main checkout that includes `server-go/`, and
+`WATCH_ASSET_TEST_BASE` to the full pre-fix SHA. Run `go test -C tools/watch-assets
+-count=1 -v ./interop`. It compiles the app's actual reader, checks both URL forms
+against Git-derived hashes through bootstrap, activation and rollback, and
+uses only disposable files and in-process HTTP. No service or CDN is contacted.
