@@ -20,6 +20,10 @@ authorization.
 
 ## Production delivery (operator)
 
+For a watch-browser-only change on the Go service, use the separate
+[manual watch asset promotion](docs/watch-assets.md). It neither builds
+Angular libraries nor starts a Node service.
+
 Manual ship after `balcony-log` is on `main`:
 
 ```bash
