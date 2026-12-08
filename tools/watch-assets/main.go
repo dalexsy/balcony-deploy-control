@@ -62,7 +62,7 @@ func production(ctx context.Context, b *bundle.Bundle, args []string) error {
 }
 
 func restoreAndRestart(root string, b *bundle.Bundle, restart, verifyRestored func() error) error {
-	if err := install.Restore(root, b.Files); err != nil {
+	if err := install.Restore(root, b); err != nil {
 		return err
 	}
 	if err := restart(); err != nil {
@@ -75,7 +75,7 @@ func restoreAndRestart(root string, b *bundle.Bundle, restart, verifyRestored fu
 }
 
 func transaction(ctx context.Context, root string, b *bundle.Bundle, digest string, in io.Reader, out io.Writer, restart, verifyActive, verifyRestored func() error) error {
-	if err := install.Apply(root, b.Files); err != nil {
+	if err := install.Apply(root, b); err != nil {
 		return err
 	}
 	verify := func() error {
@@ -138,11 +138,11 @@ func run(ctx context.Context, args []string) error {
 	switch args[0] {
 	case "stage":
 		if len(args) == 4 {
-			return install.Apply(args[3], b.Files)
+			return install.Apply(args[3], b)
 		}
 	case "stage-restore":
 		if len(args) == 4 {
-			return install.Restore(args[3], b.Files)
+			return install.Restore(args[3], b)
 		}
 	case "verify-restored":
 		if len(args) == 4 {
