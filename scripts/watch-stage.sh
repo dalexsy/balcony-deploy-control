@@ -56,6 +56,12 @@ stop
 "$D/deliver" stage "$D/bundle.json" "$DIGEST" "$D/root"
 start
 export BALCONY_PUBLIC_URL=http://127.0.0.1:3838
+# Bound cold startup before the uninterrupted Go identity/fragment sample.
+deadline=$((SECONDS+120))
+while ! curl -fsS --max-time 4 "$BALCONY_PUBLIC_URL/api/health?t=$SECONDS" | grep -q '"ok":true'; do
+  if (( SECONDS >= deadline )); then echo 'private fixture did not warm up' >&2; exit 1; fi
+  sleep 2
+done
 "$D/deliver" origin "$D/bundle.json" "$DIGEST" "$REVISION" "$BALCONY_PUBLIC_URL"
 "$D/deliver" verify-versions "$D/bundle.json" "$DIGEST" "$BALCONY_PUBLIC_URL"
 kill -0 "$server"

@@ -30,8 +30,11 @@ func sample(raw []byte, revision, version string, live bool) (chunkTime, error) 
 		return chunkTime{}, errors.New("invalid Go status JSON")
 	}
 	v := s.Video
-	if !s.OK || s.Backend != "go" || s.Revision != revision || s.WatchAssetVersion != version {
-		return chunkTime{}, errors.New("unhealthy Go response or wrong revision/stamp")
+	if s.Backend != "go" || s.Revision != revision || s.WatchAssetVersion != version {
+		return chunkTime{}, errors.New("wrong Go revision or asset stamp")
+	}
+	if !s.OK {
+		return chunkTime{}, errors.New("Go stream not ready")
 	}
 	if live && (s.Playback != "h264" || s.PreviewMode != "stream") {
 		return chunkTime{}, errors.New("live/status is not an H.264 stream")
