@@ -52,10 +52,12 @@ func TestApplyRestoreDriftAndInterruptedRecovery(t *testing.T) {
 	}
 	check("asset", "old")
 	check("stamp", "v1")
-	write("asset", "third version")
+	write("asset", "new")
+	write("stamp", "third version")
 	if e := Restore(root, files); e == nil {
 		t.Fatal("clobbered a third version")
 	}
-	check("asset", "third version")
+	check("asset", "new")
+	check("stamp", "third version")
 	check("unrelated", "keep")
 }

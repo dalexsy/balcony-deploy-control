@@ -33,7 +33,7 @@ func production(ctx context.Context, b *bundle.Bundle, args []string) error {
 		return fmt.Errorf("production host required")
 	}
 	if args[0] == "rollback" {
-		return errors.Join(install.Restore(root, b.Files), restart())
+		return restoreAndRestart(root, b, restart)
 	}
 	if len(args) != 4 {
 		return fmt.Errorf("missing staged executable digest")
@@ -51,6 +51,13 @@ func production(ctx context.Context, b *bundle.Bundle, args []string) error {
 		}
 	}
 	return transaction(ctx, root, b, args[2], os.Stdin, os.Stdout, restart)
+}
+
+func restoreAndRestart(root string, b *bundle.Bundle, restart func() error) error {
+	if err := install.Restore(root, b.Files); err != nil {
+		return err
+	}
+	return restart()
 }
 
 func transaction(ctx context.Context, root string, b *bundle.Bundle, digest string, in io.Reader, out io.Writer, restart func() error) error {
@@ -80,7 +87,7 @@ func transaction(ctx context.Context, root string, b *bundle.Bundle, digest stri
 	}
 	if err := verify(); err != nil {
 		fmt.Fprintln(os.Stderr, "Restoring preimages and restarting", service)
-		return errors.Join(err, install.Restore(root, b.Files), restart())
+		return errors.Join(err, restoreAndRestart(root, b, restart))
 	}
 	return nil
 }
@@ -126,6 +133,9 @@ func run(ctx context.Context, args []string) error {
 	return fmt.Errorf("invalid action or arguments")
 }
 func main() {
+	// A disconnected SSH client must yield EPIPE (and restore), not an
+	// asynchronous process exit while writing the ready acknowledgement.
+	signal.Ignore(syscall.SIGPIPE)
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
 	if err := run(ctx, os.Args[1:]); err != nil {

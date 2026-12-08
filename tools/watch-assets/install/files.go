@@ -60,6 +60,17 @@ func replace(root string, f bundle.File, old, new []byte) error {
 // Restore handles interrupted installs as well as fully applied ones. Never
 // replace an unrelated third image, even while rolling back after a proof failure.
 func Restore(root string, files []bundle.File) error {
+	// A later deployment can share some bytes with this one. Do not start
+	// reverting that deployment just because the first file happens to match.
+	for _, f := range files {
+		data, _, err := current(root, f)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(data, f.Old) && !bytes.Equal(data, f.New) {
+			return fmt.Errorf("rollback conflict: %s", f.Path)
+		}
+	}
 	var errs []error
 	for _, f := range files {
 		data, _, err := current(root, f)
