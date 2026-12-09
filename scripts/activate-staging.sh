@@ -14,6 +14,11 @@ test -f "${target}/.env"
 grep -qE '^DRYL_ENV=staging($|[^A-Za-z0-9_])' "${target}/.env"
 echo "${digest}  ${artifact}" | sha256sum -c -
 tar -C "$target" -xzf "$artifact"
+# Artifact merges src/server only; retired modules must not survive on disk.
+rm -f "${target}/src/server/prompter.ts" \
+  "${target}/src/server/prompter-helpers.ts" \
+  "${target}/src/server/prompter-shell.ts" \
+  "${target}/src/server/prompter-vlc.ts"
 check="${target}/tools/activation-check"
 test -x "$check"
 test "$("$check" field commitSha "${target}/build-manifest.json")" = "$sha"
