@@ -23,6 +23,9 @@ check="${target}/tools/activation-check"
 test -x "$check"
 test "$("$check" field commitSha "${target}/build-manifest.json")" = "$sha"
 
+sudo -n mkdir -p /var/lib/balcony
+sudo -n chown pi:pi /var/lib/balcony
+
 # Cafe's H.264 TCP output has one reliable consumer. Keep the staging remux
 # alive only for this candidate gate; a persistent second pull tears production.
 cleanup_staging_camera_pull() {
