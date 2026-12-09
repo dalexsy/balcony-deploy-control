@@ -164,8 +164,8 @@ jobs:
           GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -C control/tools/activation \
             -o "$GITHUB_WORKSPACE/balcony-log/tools/activation-check" .
           tar -C balcony-log -czf "$file" \
-            build-manifest.json dist/balcony-log/browser src/server server.ts \
-            scripts/pi-package.json tools/activation-check
+            build-manifest.json dist/balcony-log/browser src/server \
+            tools/activation-check
           digest="$(sha256sum "$file" | cut -d' ' -f1)"
           echo "artifact_file=${file}" >> "$GITHUB_OUTPUT"
           echo "artifact_digest=${digest}" >> "$GITHUB_OUTPUT"
