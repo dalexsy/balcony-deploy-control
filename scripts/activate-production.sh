@@ -27,6 +27,10 @@ set -euo pipefail
 echo "${DIGEST}  /tmp/balcony-activate.tar.gz" | sha256sum -c -
 mkdir -p /home/pi/balcony-log
 tar -C /home/pi/balcony-log -xzf /tmp/balcony-activate.tar.gz
+rm -f /home/pi/balcony-log/src/server/prompter.ts \
+  /home/pi/balcony-log/src/server/prompter-helpers.ts \
+  /home/pi/balcony-log/src/server/prompter-shell.ts \
+  /home/pi/balcony-log/src/server/prompter-vlc.ts
 check=/home/pi/balcony-log/tools/activation-check
 test -x "$check"
 test "$("$check" field commitSha /home/pi/balcony-log/build-manifest.json)" = "$SHA"
