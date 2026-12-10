@@ -191,9 +191,11 @@ jobs:
           }
           console.log("file dependency lock audit passed");
           NODE
-          # SEC-011 report-only: surface npm vulns without failing the gate yet.
-          # Flip to fail-on-critical after fleet Track A (SEC-006) lands.
-          echo "::group::npm audit (report-only)"
+          # SEC-011: fail the gate only on critical severity (parity with
+          # directory `fleet-deps-audit --fail-on-critical`). High/moderate stay
+          # advisory so non-critical noise does not strand unrelated PRs.
+          # Fleet-wide scans remain `npm run audit:deps` (SEC-017/018).
+          echo "::group::npm audit (fail-on-critical)"
           set +e
           npm audit --json > /tmp/fleet-npm-audit.json
           audit_rc=$?
@@ -204,7 +206,7 @@ jobs:
           try {
             data = JSON.parse(readFileSync("/tmp/fleet-npm-audit.json", "utf8"));
           } catch {
-            console.log("npm audit JSON missing or invalid");
+            console.log("::warning title=npm audit JSON::missing or invalid; not failing gate");
             process.exit(0);
           }
           const v = data.metadata?.vulnerabilities || {};
@@ -214,14 +216,18 @@ jobs:
           const low = Number(v.low || 0);
           const total = Number(v.total || 0);
           console.log(`npm audit counts for ${process.env.GITHUB_REPOSITORY || "app"}: critical=${critical} high=${high} moderate=${moderate} low=${low} total=${total}`);
-          if (critical > 0) {
-            console.log(`::warning title=npm critical vulnerabilities::${critical} critical (report-only; SEC-011)`);
-          }
           if (high > 0) {
-            console.log(`::warning title=npm high vulnerabilities::${high} high (report-only; SEC-011)`);
+            console.log(`::warning title=npm high vulnerabilities::${high} high (advisory; SEC-011 fails only on critical)`);
+          }
+          if (moderate > 0) {
+            console.log(`::warning title=npm moderate vulnerabilities::${moderate} moderate (advisory; SEC-011)`);
+          }
+          if (critical > 0) {
+            console.log(`::error title=npm critical vulnerabilities::${critical} critical — failing staging-airgap (SEC-011 fail-on-critical)`);
+            process.exit(1);
           }
           NODE
-          echo "npm audit exit=${audit_rc} (ignored for gate; report-only)"
+          echo "npm audit exit=${audit_rc} (gate uses critical count only; high/moderate advisory)"
           echo "::endgroup::"
           git diff --name-only origin/main...HEAD -- '*.mjs' | while read -r file; do
             if [[ -f "$file" ]]; then node --check "$file"; fi
