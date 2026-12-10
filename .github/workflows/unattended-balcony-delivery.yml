@@ -155,7 +155,7 @@ jobs:
           set -euo pipefail
           sha="$(git -C balcony-log rev-parse HEAD)"
           asset="$(sed -n 's/.*WATCH_ASSET_VERSION = "\([^"]*\)".*/\1/p' \
-            balcony-log/src/server/watch/watch-asset-version.ts)"
+            balcony-log/src/server/watch/watch-core/nest/b01/watch-asset-version.ts)"
           test -n "$asset"
           file="balcony-${sha}.tar.gz"
           printf '{"commitSha":"%s","watchAssetVersion":"%s"}\n' \
