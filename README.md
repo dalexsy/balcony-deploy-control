@@ -50,10 +50,12 @@ fail-closed manifest `shipVerify` via `scripts/post-activate-ship-verify.sh`.
 
 The full-application workflow builds the Go `tools/activation` checks into the
 artifact. Staging must activate that artifact and report the candidate commit and
-live asset version before production runs. Both static and restart production
-activations require fresh fragments and post-activate `shipVerify`; neither has
-an environment switch to skip activation. The activation scripts and CI size
-check do not invoke Python. Legacy heal workflows are separate from this path.
+live asset version before production runs. `restart` requires fresh remux
+fragments and post-activate `shipVerify`. `static` (SPA/UI-only) uses
+identity+boot gates only — cafe is a single consumer and is often off-LAN, so
+remux shipVerify is skipped for that mode. Neither mode has an environment
+switch to skip activation itself. The activation scripts and CI size check do
+not invoke Python. Legacy heal workflows are separate from this path.
 
 Run `go test -C tools/activation ./...` on a Linux runner for JSON validation and
 entrypoint integration tests. The entrypoint tests exercise remote activation

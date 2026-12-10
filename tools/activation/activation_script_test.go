@@ -47,14 +47,33 @@ func TestActivationCannotSkipRemoteOrVerification(t *testing.T) {
 					"HOME="+root, "REPOS_ROOT="+root, "DRYL_PASS=test-only", "FAILURE="+failure,
 					"DRYL_ACTIVATE_SKIP_REMOTE=1")
 				output, err := cmd.CombinedOutput()
+				out := string(output)
+				if mode == "static" {
+					// SPA/static: remux shipVerify is skipped (cafe often off-LAN).
+					if failure == "verify" {
+						if err != nil || !strings.Contains(out, "skipped post-activate remux shipVerify") {
+							t.Fatalf("static must skip remux shipVerify: %v: %s", err, out)
+						}
+						continue
+					}
+					if failure == "none" {
+						if err != nil || !strings.Contains(out, "skipped post-activate remux shipVerify") {
+							t.Fatalf("%v: %s", err, out)
+						}
+						if strings.Contains(out, "[shipVerify] ok balcony") {
+							t.Fatal("static must not run remux shipVerify")
+						}
+						continue
+					}
+				}
 				if failure == "none" {
-					if err != nil || !strings.Contains(string(output), "[shipVerify] ok balcony") {
-						t.Fatalf("%v: %s", err, output)
+					if err != nil || !strings.Contains(out, "[shipVerify] ok balcony") {
+						t.Fatalf("%v: %s", err, out)
 					}
 				} else if err == nil {
-					t.Fatalf("accepted failed %s: %s", failure, output)
+					t.Fatalf("accepted failed %s: %s", failure, out)
 				}
-				if failure == "remote" && strings.Contains(string(output), "post-activate manifest shipVerify") {
+				if failure == "remote" && strings.Contains(out, "post-activate manifest shipVerify") {
 					t.Fatal("verification ran despite failed remote activation")
 				}
 			})
