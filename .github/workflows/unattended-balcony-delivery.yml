@@ -193,13 +193,21 @@ jobs:
           name: balcony-build-${{ needs.build.outputs.commit-sha }}
           path: artifact
       - name: Activate and verify the candidate on staging
+        env:
+          BUILD_LAYER: ${{ github.event.inputs.layer || 'auto' }}
         run: |
           set -euo pipefail
+          # UI-only (static) must not require cafe/remux on staging — cafe is a
+          # single consumer and is often off-LAN; identity+boot is enough.
+          mode=restart
+          if [ "$BUILD_LAYER" = "static" ]; then
+            mode=static
+          fi
           bash scripts/activate-staging.sh \
             "artifact/${{ needs.build.outputs.artifact-file }}" \
             "${{ needs.build.outputs.artifact-digest }}" \
             "${{ needs.build.outputs.commit-sha }}" \
-            "${{ needs.build.outputs.watch-asset-version }}" restart
+            "${{ needs.build.outputs.watch-asset-version }}" "$mode"
 
   activate:
     needs: [build, staging]
