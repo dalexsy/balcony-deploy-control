@@ -100,6 +100,8 @@ if [[ "${MODE}" == "static" ]]; then
     fi
   fi
   echo "[ok] static activate — files on disk${live_asset:+, watch stamp ${live_asset}}"
+  # SPA/static: do not require cafe remux (single consumer; often off-LAN).
+  exit 0
 fi
 
 need_consecutive=3
@@ -126,4 +128,9 @@ journalctl -u "${WATCH_UNIT}" -n 50 --no-pager >&2 || true
 exit 1
 REMOTE
 
-run_post_activate_ship_verify
+# Files-only static activate skips remux shipVerify (cafe often off-LAN).
+if [[ "$mode" != "static" ]]; then
+  run_post_activate_ship_verify
+else
+  echo "[activate] static mode — skipped post-activate remux shipVerify"
+fi
