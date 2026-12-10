@@ -79,27 +79,20 @@ if [[ "${MODE}" == "static" ]]; then
   disk_asset="$("$check" field watchAssetVersion /home/pi/balcony-log/build-manifest.json)"
   live_asset="$(curl -fsS --max-time 2 http://127.0.0.1:3838/api/health \
     | "$check" field watchAssetVersion || true)"
-  if [[ -n "$disk_asset" && "$disk_asset" != "$live_asset" ]]; then
-    echo "[info] static activate — watchAssetVersion stale in process; restarting ${WATCH_UNIT}"
-    sudo -n systemctl restart "${WATCH_UNIT}"
-    deadline=$((SECONDS + 45))
-    while (( SECONDS < deadline )); do
-      active="$(systemctl is-active "${WATCH_UNIT}" 2>/dev/null || true)"
-      status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
-        --max-time 2 http://127.0.0.1:3838/api/health || true)"
-      if [[ "$active" == "active" && "$status" == "200" ]]; then
-        break
-      fi
-      sleep 1
-    done
-    live_asset="$(curl -fsS --max-time 2 http://127.0.0.1:3838/api/health \
-      | "$check" field watchAssetVersion || true)"
-    if [[ "$disk_asset" != "$live_asset" ]]; then
-      echo "[fail] watchAssetVersion still stale after static restart (disk=${disk_asset} live=${live_asset})" >&2
+  # Go embeds watchAssetVersion; SPA-only tar does not replace the binary.
+  # Mismatch is expected until release-go — warn, do not fail static.
+  if [[ -n "$disk_asset" && -n "$live_asset" && "$disk_asset" != "$live_asset" ]]; then
+    echo "[info] static activate — watchAssetVersion process=${live_asset} disk=${disk_asset} (Go binary unchanged; OK for SPA)"
+  fi
+  spa="/home/pi/balcony-log/dist/balcony-log/browser/dryl-build-version.json"
+  if [[ -f "$spa" ]]; then
+    spa_sha="$("$check" field sha "$spa" || true)"
+    if [[ -n "$spa_sha" && "$spa_sha" != "$SHA" ]]; then
+      echo "[fail] SPA dryl-build-version sha (${spa_sha}) != activate SHA ${SHA}" >&2
       exit 1
     fi
   fi
-  echo "[ok] static activate — files on disk${live_asset:+, watch stamp ${live_asset}}"
+  echo "[ok] static activate — SPA/files on disk sha=${SHA}${live_asset:+, live watchAsset=${live_asset}}"
   # SPA/static: do not require cafe remux (single consumer; often off-LAN).
   exit 0
 fi
