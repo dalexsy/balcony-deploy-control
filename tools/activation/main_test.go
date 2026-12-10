@@ -41,7 +41,7 @@ func TestStreamReadiness(t *testing.T) {
 func TestStagingRequiresLiveIdentity(t *testing.T) {
 	health := `{"ok":true,"watchAssetVersion":"v2","issues":[],"stream":{"connected":true,"remuxInitReady":true,"frameAgeMs":100,"remuxFragmentFps":0.5}}`
 	manifest := `{"commitSha":"abc","watchAssetVersion":"v2"}`
-	if err := stagingReady(health, manifest, "abc", "v2"); err != nil {
+	if err := stagingReady(health, manifest, "abc", "v2", false); err != nil {
 		t.Fatal(err)
 	}
 	for _, h := range []string{`{}`, strings.Replace(health, `v2`, `v1`, 1), strings.Replace(health, `true`, `false`, 1),
@@ -49,15 +49,20 @@ func TestStagingRequiresLiveIdentity(t *testing.T) {
 		strings.Replace(health, `"frameAgeMs":100`, `"frameAgeMs":8001`, 1),
 		strings.Replace(health, `"frameAgeMs":100`, `"frameAgeMs":null`, 1),
 		strings.Replace(health, `"remuxFragmentFps":0.5`, `"remuxFragmentFps":0.1`, 1)} {
-		if err := stagingReady(h, manifest, "abc", "v2"); err == nil {
+		if err := stagingReady(h, manifest, "abc", "v2", false); err == nil {
 			t.Fatalf("accepted unhealthy/stale %s", h)
 		}
 	}
-	if err := stagingReady(health, manifest, "other", "v2"); err == nil {
+	if err := stagingReady(health, manifest, "other", "v2", false); err == nil {
 		t.Fatal("accepted wrong commit")
 	}
-	if err := stagingReady(health, `{}`, "abc", "v2"); err == nil {
+	if err := stagingReady(health, `{}`, "abc", "v2", false); err == nil {
 		t.Fatal("accepted absent manifest")
+	}
+	// SPA/static: remux may be unhealthy when cafe is off-LAN.
+	stale := `{"ok":false,"watchAssetVersion":"v2","issues":["remux-stale"],"stream":{"connected":false,"remuxInitReady":false,"frameAgeMs":null,"remuxFragmentFps":null}}`
+	if err := stagingReady(stale, manifest, "abc", "v2", true); err != nil {
+		t.Fatal(err)
 	}
 }
 

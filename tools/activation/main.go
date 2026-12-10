@@ -68,7 +68,8 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		if len(args) != 3 {
 			return errors.New("staging SHA ASSET; HEALTH and MANIFEST environment required")
 		}
-		if err := stagingReady(os.Getenv("HEALTH"), os.Getenv("MANIFEST"), args[1], args[2]); err != nil {
+		identityOnly := os.Getenv("STAGING_MODE") == "static"
+		if err := stagingReady(os.Getenv("HEALTH"), os.Getenv("MANIFEST"), args[1], args[2], identityOnly); err != nil {
 			return err
 		}
 		_, err := fmt.Fprintln(output, "1")

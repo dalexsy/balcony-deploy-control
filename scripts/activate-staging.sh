@@ -36,7 +36,16 @@ trap cleanup_staging_camera_pull EXIT
 # The process must load the candidate stamp, including a static candidate.
 sudo -n systemctl restart balcony-log
 
-deadline=$((SECONDS + 360))
+export STAGING_MODE="$mode"
+# Static SPA: identity+boot only (30s). Restart: remux gate (90s).
+hold_s=90
+deadline_s=360
+if [[ "$mode" == "static" ]]; then
+  hold_s=30
+  deadline_s=180
+fi
+
+deadline=$((SECONDS + deadline_s))
 healthy_since=-1
 while (( SECONDS < deadline )); do
   active="$(systemctl is-active balcony-log 2>/dev/null || true)"
@@ -45,8 +54,8 @@ while (( SECONDS < deadline )); do
   ready="$(HEALTH="$health" MANIFEST="$manifest" "$check" staging "$sha" "$asset" 2>/dev/null || echo 0)"
   if [[ "$active" == "active" && "$ready" == "1" ]]; then
     if (( healthy_since < 0 )); then healthy_since=$SECONDS; fi
-    if (( SECONDS - healthy_since >= 90 )); then
-      echo "[ok] staging sustained candidate for 90s sha=${sha} asset=${asset} mode=${mode}"
+    if (( SECONDS - healthy_since >= hold_s )); then
+      echo "[ok] staging sustained candidate for ${hold_s}s sha=${sha} asset=${asset} mode=${mode}"
       exit 0
     fi
   else

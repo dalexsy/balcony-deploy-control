@@ -26,7 +26,7 @@ func streamReady(r io.Reader) error {
 	return nil
 }
 
-func stagingReady(healthJSON, manifestJSON, sha, asset string) error {
+func stagingReady(healthJSON, manifestJSON, sha, asset string, identityOnly bool) error {
 	var health struct {
 		OK     bool     `json:"ok"`
 		Asset  string   `json:"watchAssetVersion"`
@@ -50,6 +50,10 @@ func stagingReady(healthJSON, manifestJSON, sha, asset string) error {
 	}
 	if sha == "" || asset == "" || manifest.SHA != sha || manifest.Asset != asset || health.Asset != asset {
 		return errors.New("staging identity does not match candidate")
+	}
+	if identityOnly {
+		// SPA/static: boot + stamp match; cafe/remux is not required.
+		return nil
 	}
 	if !health.OK || !health.Stream.Connected || !health.Stream.Ready || len(health.Issues) != 0 {
 		return errors.New("staging remux is unhealthy")
