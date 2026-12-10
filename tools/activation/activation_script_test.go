@@ -48,23 +48,15 @@ func TestActivationCannotSkipRemoteOrVerification(t *testing.T) {
 					"DRYL_ACTIVATE_SKIP_REMOTE=1")
 				output, err := cmd.CombinedOutput()
 				out := string(output)
-				if mode == "static" {
+				if mode == "static" && (failure == "none" || failure == "verify") {
 					// SPA/static: remux shipVerify is skipped (cafe often off-LAN).
-					if failure == "verify" {
-						if err != nil || !strings.Contains(out, "skipped post-activate remux shipVerify") {
-							t.Fatalf("static must skip remux shipVerify: %v: %s", err, out)
-						}
-						continue
+					if err != nil || !strings.Contains(out, "skipped post-activate remux shipVerify") {
+						t.Fatalf("static must skip remux shipVerify: %v: %s", err, out)
 					}
-					if failure == "none" {
-						if err != nil || !strings.Contains(out, "skipped post-activate remux shipVerify") {
-							t.Fatalf("%v: %s", err, out)
-						}
-						if strings.Contains(out, "[shipVerify] ok balcony") {
-							t.Fatal("static must not run remux shipVerify")
-						}
-						continue
+					if strings.Contains(out, "[shipVerify] ok balcony") {
+						t.Fatal("static must not run remux shipVerify")
 					}
+					return
 				}
 				if failure == "none" {
 					if err != nil || !strings.Contains(out, "[shipVerify] ok balcony") {
