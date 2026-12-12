@@ -38,6 +38,21 @@ func writeUISourcePackageJSON(dest, libDir string) error {
 	if _, ok := deps["tslib"]; !ok {
 		deps["tslib"] = "^2.3.0"
 	}
+	exports := map[string]any{
+		".":               exportEntry("./src/public-api.ts"),
+		"./appearance":    exportEntry("./appearance/public-api.ts"),
+		"./theme":         exportEntry("./theme/index.ts"),
+		"./styles":        exportEntry("./src/lib/styles/index.scss"),
+		"./styles/layout": exportEntry("./src/lib/styles/_layout.scss"),
+		"./package.json":  exportEntry("./package.json"),
+	}
+	// Older pinned shared-library revisions do not contain this optional entry.
+	const workspace = "./src/lib/styles/workspace.scss"
+	if _, err := os.Stat(filepath.Join(dest, workspace)); err == nil {
+		exports["./styles/workspace"] = exportEntry(workspace)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	pkg := map[string]any{
 		"name":             meta.Name,
 		"version":          meta.Version,
@@ -48,14 +63,7 @@ func writeUISourcePackageJSON(dest, libDir string) error {
 		"peerDependencies": meta.PeerDependencies,
 		"dependencies":     deps,
 		"sideEffects":      []string{"*.scss", "*.css"},
-		"exports": map[string]any{
-			".":               exportEntry("./src/public-api.ts"),
-			"./appearance":    exportEntry("./appearance/public-api.ts"),
-			"./theme":         exportEntry("./theme/index.ts"),
-			"./styles":        exportEntry("./src/lib/styles/index.scss"),
-			"./styles/layout": exportEntry("./src/lib/styles/_layout.scss"),
-			"./package.json":  map[string]string{"default": "./package.json"},
-		},
+		"exports":          exports,
 	}
 	data, err := json.MarshalIndent(pkg, "", "  ")
 	if err != nil {
