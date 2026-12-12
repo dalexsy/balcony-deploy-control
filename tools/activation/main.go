@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	uisrc "ui-source-package"
 )
 
 func decode(r io.Reader, target any) error {
@@ -34,7 +36,7 @@ func field(r io.Reader, name string) (string, error) {
 
 func run(args []string, input io.Reader, output io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("expected field, stream, staging or style-package")
+		return errors.New("expected field, stream, staging, style-package, prepare-ui-dist or patch-ui-source-tsconfig")
 	}
 	switch args[0] {
 	case "field":
@@ -79,6 +81,16 @@ func run(args []string, input io.Reader, output io.Writer) error {
 			return errors.New("style-package FILE")
 		}
 		return patchStylePackage(args[1])
+	case "prepare-ui-dist":
+		if len(args) != 2 {
+			return errors.New("prepare-ui-dist UI_ROOT")
+		}
+		return uisrc.Prepare(args[1])
+	case "patch-ui-source-tsconfig":
+		if len(args) != 2 {
+			return errors.New("patch-ui-source-tsconfig APP_ROOT")
+		}
+		return patchUISourceConsumerTsconfig(args[1])
 	default:
 		return errors.New("unknown activation-check command")
 	}

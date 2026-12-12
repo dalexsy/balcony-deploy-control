@@ -57,6 +57,18 @@ remux shipVerify is skipped for that mode. Neither mode has an environment
 switch to skip activation itself. The activation scripts and CI size check do
 not invoke Python. Legacy heal workflows are separate from this path.
 
+**Release order (Balcony invitations and watch):** `unattended-balcony-delivery`
+stages `@dryl/ui` from tracked TS/SCSS via `activation-check prepare-ui-dist`
+(no ng-packagr or library JS bundles), patches `dom.iterable` into the ephemeral
+`balcony-log` `tsconfig.json` for source AOT (`patch-ui-source-tsconfig`), then
+ships the Angular SPA and viewer templates. It does **not** replace the Go binary.
+If `server-go/` changed, first use `fleetctl release-go --app watch` for the
+reviewed main revision, staging then production, against the coherent installed
+frontend. If managed watch assets or their stamp changed, use the separate
+[watch-only promotion](docs/watch-assets.md) for a supported watch-only range.
+Finally ship the Angular and template artifact. A pinned SHA forces a restart
+and cold playback verification, so the matching Go binary must already be live.
+
 Run `go test -C tools/activation ./...` on a Linux runner for JSON validation and
 entrypoint integration tests. The entrypoint tests exercise remote activation
 failure, verification failure, and success for both deployment modes with

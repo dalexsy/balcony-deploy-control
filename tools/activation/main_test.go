@@ -66,6 +66,32 @@ func TestStagingRequiresLiveIdentity(t *testing.T) {
 	}
 }
 
+func TestPatchUISourceConsumerTsconfigAppendsIterable(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tsconfig.json")
+	body := `{
+  "compilerOptions": {
+    "lib": ["ES2022", "dom"]
+  }
+}`
+	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := patchUISourceConsumerTsconfig(dir); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("dom.iterable")) {
+		t.Fatalf("missing dom.iterable: %s", data)
+	}
+	if err := patchUISourceConsumerTsconfig(dir); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestStylePackagePreservesExistingExports(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "package.json")
 	if err := os.WriteFile(path, []byte(`{"name":"ui","exports":{".":{"default":"./index.js"}}}`), 0600); err != nil {
